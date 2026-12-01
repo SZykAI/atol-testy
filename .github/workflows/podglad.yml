@@ -42,4 +42,6 @@ jobs:
           if ($exe) { Start-Process $exe.FullName; 'Atol uruchomiony' }
 
       - name: Podglad
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: powershell -NoProfile -ExecutionPolicy Bypass -File testy-podglad\start.ps1 -Minuty ${{ inputs.minuty }}

@@ -2,7 +2,22 @@
 # Adres i haslo wychodza WYLACZNIE zaszyfrowane kluczem publicznym (log jest publiczny).
 param([int]$Minuty = 30)
 $ErrorActionPreference = 'Stop'
-$rng = New-Object System.Security.Cryptography.RNGCryptoServiceProvider
+# token tylko do jednego zapisu pliku z adresem; usuwany ze srodowiska ZANIM ruszy VNC/tunel (procesy-dzieci go nie dziedzicza)
+$tok = $env:GH_TOKEN
+Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
+function Zapisz-Plik($sciezka, $tresc) {
+  $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($tresc))
+  $env:GH_TOKEN = $tok
+  try { $r = gh api -X PUT "repos/$env:GITHUB_REPOSITORY/contents/$sciezka" -f message="podglad" -f content=$b64 -f branch=main | ConvertFrom-Json }
+  finally { Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue }
+  return $r.content.sha
+}
+function Usun-Plik($sciezka, $sha) {
+  $env:GH_TOKEN = $tok
+  try { gh api -X DELETE "repos/$env:GITHUB_REPOSITORY/contents/$sciezka" -f message="podglad koniec" -f sha=$sha -f branch=main | Out-Null }
+  finally { Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue }
+}
+$rng =New-Object System.Security.Cryptography.RNGCryptoServiceProvider
 $znaki = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 function Los($n) { $b = New-Object byte[] $n; $rng.GetBytes($b); -join ($b | ForEach-Object { $znaki[$_ % $znaki.Length] }) }
 $haslo = Los 8
@@ -42,11 +57,14 @@ if (-not $adres) { throw 'brak adresu tunelu' }
 '4/4 gotowe - adres zaszyfrowany'
 $tekst = "$adres/vnc.html?autoconnect=1&resize=scale|$haslo"
 $szyfr = node testy-podglad\zaszyfruj-tekst.js $tekst
-"PODGLAD $szyfr"
+$plik = "podglad/$env:GITHUB_RUN_ID.txt"
+$sha = Zapisz-Plik $plik $szyfr
+"adres zapisany (zaszyfrowany): $plik"
 
 $koniec = (Get-Date).AddMinutes($Minuty)
 while ((Get-Date) -lt $koniec) {
   Start-Sleep -Seconds 60
   "trwa, zostalo minut: $([int]($koniec - (Get-Date)).TotalMinutes)"
 }
+try { Usun-Plik $plik $sha } catch { 'nie usunieto pliku adresu' }
 'koniec czasu'
