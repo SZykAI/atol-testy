@@ -1,0 +1,48 @@
+# Test SZ Dock na czystym Windowsie (instalacja dwuklikiem). Tylko recznie; bierze szkic wydania "kandydat-dock".
+# Wyniki (zrzuty i log) wychodza wylacznie zaszyfrowane.
+name: Test SZ Dock
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # odczyt szkicu wydania
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Pobierz kandydata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $d = "$env:RUNNER_TEMP\dl"
+          gh release download kandydat-dock --repo $env:GITHUB_REPOSITORY --pattern SzDock-Setup.exe --dir $d
+          if (-not (Test-Path "$d\SzDock-Setup.exe")) { throw 'brak SzDock-Setup.exe' }
+
+      - name: Test
+        run: |
+          New-Item -ItemType Directory -Force zrzuty | Out-Null
+          cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File testy-dock\test.ps1 > zrzuty\log.txt 2>&1"
+          if ($LASTEXITCODE -ne 0) { throw 'test nieudany - szczegoly w zaszyfrowanej paczce' }
+          'test udany'
+
+      - name: Zaszyfruj wyniki
+        if: always()
+        run: node testy-vm/szyfruj.js
+
+      - name: Dolacz wyniki
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wyniki
+          path: wyniki.enc
+          retention-days: 7
