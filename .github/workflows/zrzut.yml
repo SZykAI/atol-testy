@@ -1,0 +1,38 @@
+# Czysty wirtualny Windows instaluje najnowszego Atola i przechodzi pierwsze uruchomienie z SZkrO (testy-vm/scenariusz.js).
+name: Zrzut z wirtualnego Windowsa
+
+on:
+  push:
+    branches: [test-vm]
+
+permissions:
+  contents: read
+
+jobs:
+  zrzut:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Zainstaluj najnowszego Atola
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $plik = "$env:RUNNER_TEMP\Atol-Instalator.exe"
+          Invoke-WebRequest https://github.com/SZykAI/atol/releases/latest/download/Atol-Instalator.exe -OutFile $plik
+          Start-Process $plik -ArgumentList '/S' -Wait
+          "Wersja: $((Get-Item "$env:LOCALAPPDATA\Programs\wyspa\Atol.exe").VersionInfo.ProductVersion)"
+
+      - name: Konfigurator, SZkrO i pytania
+        run: node testy-vm/scenariusz.js
+
+      - name: Dołącz zrzuty do wyniku
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: zrzuty
+          path: zrzuty
+          retention-days: 7

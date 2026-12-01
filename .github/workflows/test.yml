@@ -1,0 +1,58 @@
+# Test Atola na czystym Windowsie. Wyniki (zrzuty i log) wychodzą wyłącznie zaszyfrowane.
+name: Test Atola
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/**', 'testy-vm/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # potrzebne tylko do odczytu szkicu wydania "kandydat"
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Zainstaluj Atola
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $d = "$env:RUNNER_TEMP\instalator"
+          $tagi = @(gh release list --repo $env:GITHUB_REPOSITORY --json tagName -q '.[].tagName')
+          if ($tagi -contains 'kandydat') {
+            'Testuje kandydata'
+            gh release download kandydat --repo $env:GITHUB_REPOSITORY --pattern Atol-Instalator.exe --dir $d
+          } else {
+            'Testuje ostatnie wydanie'
+            gh release download --repo SZykAI/atol --pattern Atol-Instalator.exe --dir $d
+          }
+          if (-not (Test-Path "$d\Atol-Instalator.exe")) { throw 'brak instalatora' }
+          Start-Process "$d\Atol-Instalator.exe" -ArgumentList '/S' -Wait
+
+      - name: Test
+        run: |
+          New-Item -ItemType Directory -Force zrzuty | Out-Null
+          cmd /c "node testy-vm\scenariusz.js > zrzuty\log.txt 2>&1"
+          if ($LASTEXITCODE -ne 0) { throw 'test nieudany - szczegoly w zaszyfrowanej paczce' }
+          'test udany'
+
+      - name: Zaszyfruj wyniki
+        if: always()
+        run: node testy-vm/szyfruj.js
+
+      - name: Dołącz wyniki
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wyniki
+          path: wyniki.enc
+          retention-days: 7
