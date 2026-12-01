@@ -1,0 +1,45 @@
+# Podglad na zywo maszyny testowej (pulpit w przegladarce). Tylko recznie; adres i haslo wychodza zaszyfrowane.
+# Instaluje Atola (szkic "kandydat", a gdy go brak - ostatnie wydanie), zeby bylo co ogladac.
+name: Podglad VM
+
+on:
+  workflow_dispatch:
+    inputs:
+      minuty:
+        description: 'Ile minut trwa podglad'
+        default: '30'
+
+permissions:
+  contents: write   # tylko odczyt szkicu wydania
+
+jobs:
+  podglad:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Zainstaluj Atola
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $d = "$env:RUNNER_TEMP\instalator"
+          $tagi = @(gh release list --repo $env:GITHUB_REPOSITORY --json tagName -q '.[].tagName')
+          if ($tagi -contains 'kandydat') {
+            'Atol: kandydat'
+            gh release download kandydat --repo $env:GITHUB_REPOSITORY --pattern Atol-Instalator.exe --dir $d
+          } else {
+            'Atol: ostatnie wydanie'
+            gh release download --repo SZykAI/atol --pattern Atol-Instalator.exe --dir $d
+          }
+          Start-Process "$d\Atol-Instalator.exe" -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Atol.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($exe) { Start-Process $exe.FullName; 'Atol uruchomiony' }
+
+      - name: Podglad
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File testy-podglad\start.ps1 -Minuty ${{ inputs.minuty }}
