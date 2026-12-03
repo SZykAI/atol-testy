@@ -1,0 +1,37 @@
+# Podglad na zywo czystej maszyny z instalatorem Phenixa NA PULPICIE (nic sie samo nie instaluje).
+# Tylko recznie; adres i haslo wychodza zaszyfrowane.
+name: Podglad Phenix
+
+on:
+  workflow_dispatch:
+    inputs:
+      minuty:
+        description: 'Ile minut trwa podglad'
+        default: '45'
+
+permissions:
+  contents: write   # odczyt szkicu wydania i zapis zaszyfrowanego adresu
+
+jobs:
+  podglad:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Plik na pulpit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download kandydat-phenix --repo $env:GITHUB_REPOSITORY --pattern Phenix-Instalator.exe --dir C:\Users\Public\Desktop
+          Get-ChildItem C:\Users\Public\Desktop\Phenix-Instalator.exe | Select-Object Length
+
+      - name: Podglad
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File testy-podglad\start.ps1 -Minuty ${{ inputs.minuty }}
